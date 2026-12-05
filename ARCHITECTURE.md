@@ -153,7 +153,7 @@ file-service's `/internal/storage-usage` is not routed by the gateway; only admi
 
 Diagram source: [`docs/architecture/admin-dashboard-sync.mmd`](docs/architecture/admin-dashboard-sync.mmd).
 
-The admin dashboard shows real users, documents and storage by having admin-service copy data owned by other services into its own tables when the dashboard reads them. There is no scheduler; the syncs run inside the request.
+The admin dashboard shows real users, documents and storage. admin-service copies users and storage usage owned by other services into its own tables when the dashboard reads them, and counts documents straight from document-service's table. There is no scheduler; the syncs run inside the request.
 
 | Piece | Where | What it does |
 |-------|-------|--------------|
