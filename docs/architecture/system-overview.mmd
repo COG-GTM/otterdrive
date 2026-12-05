@@ -1,0 +1,61 @@
+%% Source for system-overview.svg / system-overview.png.
+%% Re-render: mmdc -i system-overview.mmd -o system-overview.svg  (and -o system-overview.png -s 2)
+flowchart TB
+    users([Users: browser, Android/iOS, Electron, Windows desktop])
+    admins([Admins: browser])
+
+    subgraph FE["Frontends (frontend/)"]
+      web["web-app :3000<br/>frontend/client-app<br/>React 18 + Vite SPA<br/>(Capacitor mobile, Electron desktop)"]
+      admin["admin-dashboard :4200<br/>Angular 17"]
+    end
+
+    users --> web
+    admins --> admin
+    web -->|"/api/v1/*"| gw
+    web -->|"WebSocket (Yjs)"| collab
+    admin -->|"/api/v1/*"| gw
+
+    gw["api-gateway :8080<br/>Go / Chi<br/>JWT, rate limit, CORS, circuit breaker"]
+
+    subgraph CORE["Core services (services/, docker-compose.yml)"]
+      direction TB
+      auth["auth-service :8081<br/>Java 17 / Spring Boot 3.2"]
+      file["file-service :8082<br/>Rust / Actix-Web 4"]
+      doc["document-service :8083<br/>Python / FastAPI"]
+      collab["collab-service :8084<br/>Node 20 / Express + Socket.io + Yjs"]
+      notif["notification-service :8086<br/>Kotlin / Ktor 2.3"]
+      search["search-service :8087<br/>Python / Flask 3"]
+      analytics["analytics-service :8088<br/>Scala 3 / Akka HTTP"]
+      adminsvc["admin-service :8089<br/>Ruby 3.3 / Rails 7.1"]
+      audit["audit-service :8090<br/>C# / ASP.NET 8"]
+      report["report-service :8091<br/>Java 8 / Spring Boot 2.5 (legacy)"]
+    end
+
+    gw --> auth & file & doc & collab & notif & search & analytics & adminsvc & audit & report
+
+    subgraph DATA["Data stores (docker-compose.infra.yml; AWS in production)"]
+      direction LR
+      pg[("PostgreSQL 15")]
+      redis[("Redis 7")]
+      ddb[("DynamoDB")]
+      s3[("S3")]
+      sqs[("SQS / SNS")]
+      meili[("MeiliSearch 1.6")]
+    end
+
+    auth & doc & adminsvc & report & analytics --> pg
+    collab --> redis
+    file --> ddb & s3
+    audit --> ddb & s3
+    notif --> sqs & ddb
+    search --> meili
+    analytics --> s3
+    adminsvc -. "StorageUsageSync<br/>GET /internal/storage-usage" .-> file
+
+    subgraph FIX["Modernization fixtures (own compose files, not behind the gateway)"]
+      direction LR
+      lb["legacy-billing :8096<br/>Flask + PostgreSQL procs"]
+      bs["billing-service :8097<br/>FastAPI extraction target"]
+      lp["legacy-portal :8095<br/>Java 11 / Spring Boot 2.7 monolith"]
+      ins["industry-solutions/insurance<br/>Oracle PL/SQL Commission Pay"]
+    end

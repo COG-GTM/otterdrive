@@ -56,19 +56,34 @@ make down
 | Audit Service | C# 12 | ASP.NET 8 | 8090 | Immutable audit trail, compliance |
 | Report Service *(legacy)* | Java 8 | Spring Boot 2.5 | 8091 | PDF/CSV/Excel report generation (tech-debt: upgrade target Java 17+, Spring Boot 3.2+) |
 
+### Modernization fixtures
+
+These legacy "before-state" apps (and one extraction target) back migration demos. They are not behind the API gateway and run from their own compose files; see [ARCHITECTURE.md](ARCHITECTURE.md#modernization-fixtures).
+
+| Component | Stack | Port | Start with |
+|-----------|-------|------|-----------|
+| Legacy Billing | Python Flask + PostgreSQL stored procedures | 8096 | `make procs-up NS=dev` |
+| Billing Service | Python FastAPI (extraction target) | 8097 | `make procs-up NS=dev` |
+| Legacy Portal | Java 11 / Spring Boot 2.7 monolith | 8095 | `services/legacy-portal/scripts/run-onprem.sh` |
+| Insurance Commission Pay | Oracle Database Free, PL/SQL | 51521 | `make insurance-up NS=dev` |
+
 > **Note:** The Report Service intentionally uses outdated dependencies (Java 8, Spring Boot 2.5, JUnit 4, javax.\*) and is a candidate for a framework-upgrade exercise. See `services/report-service/pom.xml` for details.
 
 ## Frontend Applications
 
 | App | Framework | Port | Description |
 |-----|-----------|------|-------------|
-| Web App | React 18 / Vite SPA | 3000 | Main user-facing application (served by nginx in production) |
+| Web App (`frontend/client-app`) | React 18 / Vite SPA | 3000 | Main user-facing application (served by nginx in production) |
 | Admin Dashboard | Angular 17 | 4200 | Administrative interface |
 | Mobile (Android/iOS) | Capacitor | — | Native shells wrapping the Web App SPA; see [`frontend/client-app`](frontend/client-app/) |
+| Desktop (Electron) | Electron | — | Desktop shell wrapping the Web App SPA (`frontend/client-app/desktop`) |
+| Windows Desktop | .NET Framework 4.8 / WPF | — | Native Windows client; see [`clients/windows-desktop`](clients/windows-desktop/) |
 
 ## Architecture
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design, data flow, and infrastructure details.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the full system design, gateway routes, the admin dashboard data sync, and infrastructure details.
+
+![OtterDrive system overview](docs/architecture/system-overview.png)
 
 ## Infrastructure
 
@@ -81,8 +96,8 @@ Managed via Terraform in `infrastructure/terraform/`:
 - SQS/SNS (event bus)
 - MeiliSearch (full-text search)
 - Cognito (identity federation)
-- CloudFront (CDN)
-- ECR (container image repositories)
+
+The EKS cluster, VPC and ECR repositories are in `platform/terraform/`; the multi-tenant demo control plane is in [`demo-platform/`](demo-platform/).
 
 ### Kubernetes
 - Helm charts per service in `infrastructure/helm/`
@@ -131,6 +146,10 @@ GitHub Actions workflows in `.github/workflows/`:
 | `ci.yml` | Push / PR to `main` | Lint, test, and build changed services (change-detection via path filters) |
 | `docker-build.yml` | Push to `main` / tags | Build and push Docker images to ECR |
 | `security-scan.yml` | Push / PR | SAST, dependency audit, and container scanning |
+| `cd-tenant.yml` | Push to `main`, `workshop-*`, `demo-*` | Build and deploy a demo tenant (deploys only from upstream `main` or tenant branches; see `AGENTS.md`) |
+| `mirror-demo.yml` | Push to `main` | Rebase the `demo-coggtm` branch onto `main` |
+| `dast-scan.yml`, `equivalence-gate.yml`, `deps-remediation.yml`, `sast-auto-remediate.yml` | see each file | Security harness gates (`security/`) |
+| `procs-parity.yml` | see file | Stored-procedure parity for the billing extraction |
 
 ## Makefile Commands
 
@@ -159,7 +178,7 @@ Per-service build targets are also available (e.g., `make build-gateway`, `make 
 
 ```
 otterdrive/
-├── services/              # Backend microservices (11 services, 8 languages)
+├── services/              # Backend services
 │   ├── api-gateway/       #   Go / Chi
 │   ├── auth-service/      #   Java / Spring Boot
 │   ├── file-service/      #   Rust / Actix-Web
@@ -170,12 +189,21 @@ otterdrive/
 │   ├── analytics-service/ #   Scala / Akka HTTP
 │   ├── admin-service/     #   Ruby / Rails
 │   ├── audit-service/     #   C# / ASP.NET
-│   └── report-service/    #   Java 8 / Spring Boot 2.5 (legacy)
-├── frontend/              # Web app (React/Next.js) + Admin dashboard (Angular)
+│   ├── report-service/    #   Java 8 / Spring Boot 2.5 (legacy)
+│   ├── legacy-billing/    #   Flask + PostgreSQL stored procedures (fixture)
+│   ├── billing-service/   #   FastAPI extraction target (fixture)
+│   ├── legacy-portal/     #   Java 11 / Spring Boot 2.7 monolith (fixture)
+│   └── industry-solutions/insurance/ # Oracle PL/SQL (fixture)
+├── frontend/
+│   ├── client-app/        #   Web app (React / Vite) + Capacitor mobile + Electron desktop
+│   └── admin-dashboard/   #   Angular 17
+├── clients/windows-desktop/ # .NET Framework 4.8 WPF client
 ├── infrastructure/
 │   ├── terraform/         #   App-specific AWS resources (S3, RDS, DynamoDB, etc.)
-│   ├── helm/              #   Per-service Helm charts
+│   ├── helm/              #   Helm charts for the core services and both frontends
 │   └── k8s/               #   Base Kubernetes resources (namespace, quotas, limits)
+├── platform/terraform/    # VPC, EKS, ECR
+├── demo-platform/         # Multi-tenant demo control plane
 ├── shared/
 │   ├── proto/             #   Protobuf / gRPC service definitions
 │   ├── openapi/           #   OpenAPI specs per service
@@ -187,13 +215,17 @@ otterdrive/
 │   ├── otel/              #   OpenTelemetry Collector config
 │   └── logging/           #   Fluent Bit config and parsers
 ├── security/
+│   ├── dast/              #   DAST probe suite and baseline
+│   ├── equivalence/       #   Secure-refactor equivalence gate
+│   ├── deps/              #   JVM dependency CVE gate
 │   ├── policies/          #   Network policies (default-deny, DNS, namespace egress)
 │   └── scanning/          #   Trivy container scanning config
-├── etl/
-│   ├── airflow/           #   Airflow DAGs, plugins, and tests
-│   └── spark/             #   Scala Spark processing jobs
-├── scripts/               # Deploy and teardown scripts
-└── .github/workflows/     # CI/CD pipelines (ci, docker-build, security-scan)
+├── procs/                 # Stored-procedure scenarios, transcripts and parity harness
+├── etl/                   # Legacy cron ETL scripts (Airflow migration planned)
+├── scripts/               # Deploy, tenant, seed and teardown scripts
+├── tests/                 # Black-box API flow and contract tests
+├── docs/                  # Architecture diagrams, runbooks, multi-tenant plan, labs
+└── .github/workflows/     # CI/CD pipelines
 ```
 
 ## Contributing

@@ -1,46 +1,43 @@
 # OtterDrive Architecture
 
-OtterDrive is a collaborative file storage and document editing platform (functionally equivalent to Google Drive + Google Docs). It is built as a polyglot microservices system to demonstrate a realistic enterprise technology stack with intentional variety across languages, frameworks, and infrastructure patterns.
+OtterDrive is a collaborative file storage and document editing platform (functionally equivalent to Google Drive + Google Docs). It is built as a polyglot microservices system to demonstrate a realistic enterprise technology stack with intentional variety across languages, frameworks, and infrastructure patterns. Next to the product services, the repo carries legacy "before-state" applications used by modernization demos (stored-procedure extraction, monolith decomposition, framework upgrades).
+
+This repository (`COG-GTM/otterdrive`) is a fork of `COG-GTM/otterworks` (itself a fork of `Cognition-Partner-Workshops/otterworks`), renamed to OtterDrive. See `AGENTS.md` for what that means for deploys and tenants.
 
 ## System Overview
 
-```
-                                    +------------------+
-                                    |   CloudFront     |
-                                    |   CDN            |
-                                    +--------+---------+
-                                             |
-                                    +--------+---------+
-                                    |  NGINX Ingress   |
-                                    |  (L7 Router)     |
-                                    +--------+---------+
-                                             |
-                         +-------------------+-------------------+
-                         |                                       |
-                +--------+---------+                   +---------+--------+
-                |  Web Frontend    |                   |  Admin Dashboard |
-                |  (React/Next.js) |                   |  (Angular 17)    |
-                +--------+---------+                   +---------+--------+
-                         |                                       |
-                +--------+---------+                             |
-                |  API Gateway     +-----------------------------+
-                |  (Go / Chi)      |
-                +--------+---------+
-                         |
-     +---+---+---+---+---+---+---+---+---+
-     |   |   |   |   |   |   |   |   |   |
-  +--+--++--++--++--++--++--++--++--++--++--+
-  |Auth ||File||Doc ||Co-||No-||Se-||An-||Ad-||Au-|
-  |Svc  ||Svc ||Svc ||lab||tif||arc||aly||min||dit|
-  |Java ||Rust||Py  ||JS ||Kt ||Py ||Sc ||Rb ||C# |
-  +--+--++--++--++--++--++--++--++--++--++--+
-     |   |   |   |   |   |   |   |   |
-  +--+---+---+---+---+---+---+---+---+--+
-  |         Data & Infrastructure        |
-  | PostgreSQL | Redis | DynamoDB | S3   |
-  | MeiliSearch | SQS/SNS | Cognito     |
-  +-----------------------------------------+
-```
+![OtterDrive system overview](docs/architecture/system-overview.png)
+
+Diagram source: [`docs/architecture/system-overview.mmd`](docs/architecture/system-overview.mmd) (Mermaid; SVG beside it).
+
+| Group | Components | Runs from |
+|-------|-----------|-----------|
+| Frontends | `web-app` (`frontend/client-app`), `admin-dashboard` | `docker-compose.yml`, Helm |
+| Edge | `api-gateway` | `docker-compose.yml`, Helm |
+| Core services | auth, file, document, collab, notification, search, analytics, admin, audit, report | `docker-compose.yml`, Helm |
+| Other clients | Capacitor Android/iOS and Electron shells (in `frontend/client-app`), Windows desktop (`clients/windows-desktop`) | built locally |
+| Modernization fixtures | `legacy-billing`, `billing-service`, `legacy-portal`, `industry-solutions/insurance` | `docker-compose.procs.yml`, `docker-compose.insurance.yml`, `services/legacy-portal/docker-compose.onprem.yml` |
+| Backing stores | PostgreSQL, Redis, LocalStack (S3, DynamoDB, SQS/SNS), MeiliSearch | `docker-compose.infra.yml` |
+| Demo control plane | ops dashboard, runner, reaper | `demo-platform/` (see its README) |
+
+### API Gateway routes
+
+`services/api-gateway/internal/config/config.go` maps path prefixes to backends:
+
+| Prefix | Backend |
+|--------|---------|
+| `/api/v1/auth`, `/api/v1/settings` | auth-service |
+| `/api/v1/files`, `/api/v1/folders` | file-service |
+| `/api/v1/documents`, `/api/v1/templates` | document-service |
+| `/api/v1/collab`, `/socket.io` | collab-service |
+| `/api/v1/notifications`, `/api/v1/preferences` | notification-service |
+| `/api/v1/search` | search-service |
+| `/api/v1/analytics` | analytics-service |
+| `/api/v1/admin` | admin-service |
+| `/api/v1/audit` | audit-service |
+| `/api/v1/reports` | report-service |
+
+file-service's `/internal/storage-usage` is not routed by the gateway; only admin-service calls it inside the network.
 
 ## Services
 
@@ -80,7 +77,7 @@ OtterDrive is a collaborative file storage and document editing platform (functi
 - **Framework**: Express 4 + Socket.io 4
 - **Database**: Redis (presence, cursors, operational transforms)
 - **Purpose**: Real-time collaborative editing via WebSockets. Implements Conflict-free Replicated Data Types (CRDT) for concurrent edits, cursor presence, and typing indicators.
-- **Port**: 8084 (HTTP), 8085 (WebSocket)
+- **Port**: 8084 (HTTP and WebSocket; Socket.io is also reachable through the gateway at `/socket.io`)
 - **Key Patterns**: CRDT (Yjs), WebSocket rooms, Redis pub/sub for multi-instance sync, Winston logging, event-driven architecture
 
 ### 6. Notification Service (`services/notification-service/`)
@@ -111,7 +108,7 @@ OtterDrive is a collaborative file storage and document editing platform (functi
 - **Language**: Ruby 3.3
 - **Framework**: Rails 7.1
 - **Database**: PostgreSQL (shared with auth DB, read replicas)
-- **Purpose**: Administrative dashboard backend. User management, content moderation, system health overview, feature flags, audit log viewer.
+- **Purpose**: Administrative dashboard backend. User management, content moderation, system health overview, feature flags, announcements, quotas, incidents, audit log viewer. Mirrors auth-service users and file-service storage usage into its own tables on read (see [Admin dashboard data sync](#admin-dashboard-data-sync)).
 - **Port**: 8089
 - **Key Patterns**: ActiveRecord, ActiveAdmin gem, Pundit authorization, Sidekiq background jobs, RSpec testing
 
@@ -123,19 +120,63 @@ OtterDrive is a collaborative file storage and document editing platform (functi
 - **Port**: 8090
 - **Key Patterns**: Minimal API, DynamoDB document model, S3 lifecycle policies, Serilog structured logging, MediatR CQRS, xUnit testing
 
+### 11. Report Service (`services/report-service/`) — legacy
+- **Language**: Java 8
+- **Framework**: Spring Boot 2.5 (javax.\*, JUnit 4)
+- **Database**: PostgreSQL
+- **Purpose**: PDF/CSV/Excel report generation, routed by the gateway at `/api/v1/reports`. Kept on outdated dependencies on purpose as a framework-upgrade target; see `services/report-service/UPGRADE_GUIDE.md`.
+- **Port**: 8091
+
 ## Frontend Applications
 
-### 11. Web Frontend (`frontend/web-app/`)
-- **Language**: TypeScript 5.4
-- **Framework**: React 18 + Next.js 14
-- **Purpose**: Main user-facing SPA. File browser, document editor (TipTap/ProseMirror), sharing dialogs, search, notifications panel.
-- **Key Patterns**: App Router, Server Components, TanStack Query, Zustand state management, Tailwind CSS, Playwright E2E tests
+### 12. Web App (`frontend/client-app/`, compose/Helm name `web-app`)
+- **Language**: TypeScript
+- **Framework**: React 18 single-page app built with Vite, served by nginx in its container
+- **Port**: 3000
+- **Purpose**: Main user-facing app. File browser, document editor (TipTap with Yjs collaboration), sharing dialogs, search, notifications panel. The same bundle is wrapped as native Android/iOS apps with Capacitor (`mobile/`) and as an Electron desktop app (`desktop/`). In Vite dev it also serves the billing parity screens through a `/billing-api` proxy (see [Modernization fixtures](#modernization-fixtures)).
+- **Key Patterns**: TanStack Query, Zustand state management, Tailwind CSS, Playwright E2E and Cucumber BDD tests
 
-### 12. Admin Dashboard (`frontend/admin-dashboard/`)
-- **Language**: TypeScript 5.4
+### 13. Admin Dashboard (`frontend/admin-dashboard/`)
+- **Language**: TypeScript
 - **Framework**: Angular 17
-- **Purpose**: Admin-facing dashboard. User management, system metrics, audit log viewer, feature flags.
-- **Key Patterns**: Standalone components, NgRx signals, Angular Material, RxJS, Karma/Jasmine tests
+- **Port**: 4200
+- **Purpose**: Admin-facing dashboard. Pages: dashboard, users and user detail, quotas, features, announcements, analytics, audit, health, incidents. Login is a local mock (any email and a non-empty password) that issues a dev token.
+- **Key Patterns**: Standalone components, Angular Material, Chart.js (ng2-charts), RxJS, Karma/Jasmine tests
+
+### 14. Windows Desktop Client (`clients/windows-desktop/`)
+- **Language**: C# on .NET Framework 4.8, WPF + MVVM
+- **Purpose**: Native Windows client for register, login, documents and files through the gateway. Kept on .NET Framework on purpose as a framework-upgrade target.
+
+## Admin dashboard data sync
+
+![Admin dashboard data sync](docs/architecture/admin-dashboard-sync.png)
+
+Diagram source: [`docs/architecture/admin-dashboard-sync.mmd`](docs/architecture/admin-dashboard-sync.mmd).
+
+The admin dashboard shows real users, documents and storage by having admin-service copy data owned by other services into its own tables when the dashboard reads them. There is no scheduler; the syncs run inside the request.
+
+| Piece | Where | What it does |
+|-------|-------|--------------|
+| `UserDirectorySync` | `services/admin-service/app/services/user_directory_sync.rb` | Reads auth-service's `users` (and `user_roles`) in the shared PostgreSQL database. Refreshes display name, avatar and last login on matching `admin_users`, inserts users not yet mirrored (role mapped OWNER → super_admin, ADMIN → admin, EDITOR → editor, else viewer), and creates a free-tier `storage_quotas` row for any mirrored user without one. |
+| `StorageUsageSync` | `services/admin-service/app/services/storage_usage_sync.rb` | Calls file-service `GET /internal/storage-usage` (`FILE_SERVICE_URL`, 3 s timeout) and writes each owner's bytes to `storage_quotas.used_bytes`; users file-service does not list drop to 0. Failures are logged and skipped. |
+| `/internal/storage-usage` | `services/file-service/src/handlers.rs`, `metadata.rs` | Sums `size_bytes` per `owner_id` from the DynamoDB file metadata table and returns `{"users": [{owner_id, used_bytes}]}`. |
+| `MetricsAggregator` | `services/admin-service/app/services/metrics_aggregator.rb` | Builds the summary: users, storage, documents (counts non-deleted rows in document-service's `documents` table, templates separately), features, announcements, audit. |
+
+Both syncs run on `GET /api/v1/admin/users` and, for admin roles only, on `GET /api/v1/admin/metrics/summary`.
+
+## Modernization fixtures
+
+These are durable "before-state" (and one "after-state") applications for migration demos. They are not behind the API gateway, have no Helm charts, and run from their own compose files with ports bound to `127.0.0.1`.
+
+| Component | Stack | Port | Purpose |
+|-----------|-------|------|---------|
+| `services/legacy-billing/` | Python Flask + gunicorn, PostgreSQL 16 `billing` schema | 8096 | Database-centric billing app: plans, rating, invoicing and dunning logic lives in stored procedures; Flask only binds and renders. |
+| `services/billing-service/` | Python FastAPI, separate PostgreSQL 16 `billing_svc` schema | 8097 | Extraction target for the plans module; parity is checked against recordings in `procs/`. |
+| `procs/` | Python harness | — | Scenarios, immutable transcripts and the approved rules ledger for the stored-procedure extraction loop (`make procs-up`, `procs-record`, `procs-rules-gate`, `procs-parity`; workflow `procs-parity.yml`). |
+| `services/legacy-portal/` | Java 11, Spring Boot 2.7, Maven; H2 or PostgreSQL | 8095 | Modular monolith with three bounded contexts (announcements, user preferences, feedback), each in its own schema; rehost and decomposition demos. Runs on a VM or via `docker-compose.onprem.yml`, not on EKS. |
+| `services/industry-solutions/insurance/` | Oracle Database Free, PL/SQL | 51521 (host) | Commission Pay: OLTP rules in `COMMISSION_PKG` plus an OLAP star schema fed by a PL/SQL ETL (`make insurance-up`, `insurance-test`). |
+
+Each `make procs-*` and `make insurance-*` target needs `NS=<name>`; the Makefile offsets the host ports per namespace.
 
 ## Data Infrastructure
 
@@ -147,7 +188,6 @@ OtterDrive is a collaborative file storage and document editing platform (functi
 | NoSQL | DynamoDB | File metadata, audit events, notification history |
 | Search | MeiliSearch 1.6 | Full-text document search, autocomplete |
 | Object Storage | S3 | File blobs, document attachments, analytics data lake |
-| CDN | CloudFront | Static assets, presigned URL caching |
 
 ### Event Bus
 - **SQS**: Point-to-point message queues (file events, notification delivery)
@@ -158,33 +198,21 @@ OtterDrive is a collaborative file storage and document editing platform (functi
 
 ### AWS Resources (App-Specific - in this repo)
 Managed via Terraform in `infrastructure/terraform/`:
-- S3 buckets (file storage, analytics data lake, static assets)
-- RDS PostgreSQL instance
-- ElastiCache Redis cluster
-- DynamoDB tables (file_metadata, audit_events, notifications)
-- SQS queues and SNS topics
-- MeiliSearch instance
-- Cognito User Pool
-- CloudFront distribution
-- ECR repositories (one per service)
-- IAM roles and policies for EKS service accounts (IRSA)
+modules `storage` (S3), `database` (RDS PostgreSQL, DynamoDB), `cache` (ElastiCache Redis), `messaging` (SQS/SNS), `search` (MeiliSearch), `auth` (Cognito), `irsa` (IAM roles for service accounts) and `monitoring`.
+
+The cluster-level pieces (VPC, EKS, ECR repositories) are in `platform/terraform/` (modules `vpc`, `eks`, `ecr`).
 
 ### Kubernetes (App-Specific - in this repo)
-Each service has a Helm chart in `infrastructure/helm/<service-name>/`:
+Each deployable unit has a Helm chart in `infrastructure/helm/<name>/` (the 11 core services plus `web-app` and `admin-dashboard`; the modernization fixtures have none). Base namespace objects (namespace, ResourceQuota, LimitRange) are in `infrastructure/k8s/`.
 - Deployment, Service, Ingress, NetworkPolicy, ServiceMonitor
 - Health probes at `/health`
 - Resource limits within namespace quotas
 - ConfigMaps and Secrets for service configuration
 
-### Shared Platform (external - `platform-engineering-shared-services`)
-- EKS cluster (v1.31, t3.medium nodes)
-- VPC, subnets, NAT gateways
-- NGINX Ingress Controller
-- cert-manager + Let's Encrypt
-- Prometheus + Grafana (cluster-wide)
-- ArgoCD for GitOps
-- ExternalDNS for Route 53
-- Network policies (base)
+### Shared platform
+- EKS cluster `otterdrive-dev`, VPC and ECR: `platform/terraform/`
+- One ingress-nginx controller and NLB, cert-manager, external-dns and the demo control plane (ops dashboard, runner, reaper, DynamoDB control table): `demo-platform/`
+- Per-tenant namespaces (`otterdrive-<id>`) with their own Redis, MeiliSearch and database on the shared RDS instance: `scripts/deploy-tenant.sh`, described in `docs/MULTI-TENANT-DEMO-PLAN.md` and `AGENTS.md`
 
 ## Observability
 
@@ -211,18 +239,23 @@ Each service has a Helm chart in `infrastructure/helm/<service-name>/`:
 - PagerDuty/Slack integration via Alertmanager
 - Runbooks in `docs/runbooks/`
 
-## ETL & Data Pipeline
+## ETL & Batch Jobs
 
-### Apache Airflow (`etl/airflow/`)
-- DAGs for daily/hourly analytics aggregation
-- Data quality checks
-- S3-to-MeiliSearch document indexing pipeline
-- User activity report generation
+### Legacy cron ETL (`etl/`)
+Five Python scripts in `etl/scripts/` run from system cron (`etl/crontab`, via `etl/run.sh`) on a single host:
 
-### Spark Jobs (`etl/spark-jobs/`)
-- Scala Spark jobs for heavy analytics processing
-- Read from SQS/S3, write Parquet to data lake
-- Scheduled via Airflow
+| Script | Schedule (UTC) | Job |
+|--------|----------------|-----|
+| `analytics_daily.py` | daily 02:00 | Aggregate SQS/DynamoDB events to S3 and PostgreSQL |
+| `storage_cleanup_daily.py` | daily 02:30 | Quarantine S3 objects with no DynamoDB metadata |
+| `audit_archive_weekly.py` | Sunday 03:00 | Archive audit events older than 90 days to S3 Glacier |
+| `search_reindex_weekly.py` | Sunday 04:00 | Rebuild MeiliSearch indexes from document- and file-service |
+| `user_activity_daily.py` | daily 05:00 | Per-user activity reports for admin-service |
+
+There is no Airflow or Spark code in the repo yet; `etl/ETL_UPGRADE_GUIDE.md` describes the planned move to Airflow.
+
+### Usage rollup batch
+`make batch-usage-rollup` runs the nightly usage-rollup job locally; see `docs/BATCH-USAGE-ROLLUP.md`.
 
 ## Security
 
@@ -245,99 +278,69 @@ Each service has a Helm chart in `infrastructure/helm/<service-name>/`:
 - SAST scanning in CI (language-specific linters + Semgrep)
 - Dependency auditing (Dependabot, cargo-audit, pip-audit, npm audit)
 - Container scanning (Trivy)
-- OPA policies for Kubernetes admission control (`security/opa-policies/`)
-- SBOM generation per service
+- Network policies in `security/policies/` (default deny, DNS, namespace egress) and Trivy config in `security/scanning/`
+
+### Security test harnesses (`security/`)
+- `security/dast/`: DAST probe suite with a recorded baseline and route-coverage gate (`make dast-scan`, `make dast-coverage`, workflow `dast-scan.yml`).
+- `security/equivalence/`: secure-refactor equivalence gate that records a before-state and proves a refactor keeps behavior while closing a finding (`make eq-gate`, workflow `equivalence-gate.yml`).
+- `security/deps/`: JVM dependency CVE blast-radius inventory and gate (`make deps-inventory`, `make deps-gate`, workflow `deps-remediation.yml`).
 
 ## Cost Optimization
-- Single RDS instance (multi-schema) instead of per-service databases
+- Single RDS instance (database per tenant) instead of per-service database servers
 - DynamoDB on-demand billing
-- S3 Intelligent-Tiering for file storage
-- ElastiCache t3.micro for dev
-- MeiliSearch on ECS Fargate for dev
-- EKS managed node group with spot instances option
-- Teardown script to destroy all resources when not in use
-- CloudFront caching to reduce origin requests
+- Spot node group; idle tenants scale to zero and expired tenants are reaped (`demo-platform/reaper/`)
+- `scripts/teardown-dev.sh` and `scripts/teardown-cluster.sh` remove resources when not in use
 
 ## Monorepo Structure
 
 ```
 otterdrive/
-├── ARCHITECTURE.md                    # This file
-├── README.md                          # Project overview and quick start
-├── docker-compose.yml                 # Local development orchestration
-├── docker-compose.infra.yml           # Local infrastructure (Postgres, Redis, etc.)
-├── Makefile                           # Top-level build/deploy commands
-├── .github/
-│   └── workflows/                     # CI/CD pipelines
-│       ├── ci.yml                     # Lint, test, build all services
-│       ├── deploy-dev.yml             # Deploy to dev EKS
-│       └── security-scan.yml         # SAST/DAST/dependency scanning
-├── infrastructure/
-│   ├── terraform/                     # App-specific AWS resources
-│   │   ├── main.tf
-│   │   ├── variables.tf
-│   │   ├── outputs.tf
-│   │   ├── modules/
-│   │   │   ├── storage/              # S3, CloudFront
-│   │   │   ├── database/             # RDS, ElastiCache, DynamoDB
-│   │   │   ├── messaging/            # SQS, SNS
-│   │   │   ├── search/               # MeiliSearch
-│   │   │   ├── auth/                 # Cognito
-│   │   │   └── ecr/                  # ECR repositories
-│   │   └── environments/
-│   │       ├── dev.tfvars
-│   │       └── prod.tfvars
-│   └── helm/                          # Per-service Helm charts
-│       ├── api-gateway/
-│       ├── auth-service/
-│       ├── file-service/
-│       ├── document-service/
-│       ├── collab-service/
-│       ├── notification-service/
-│       ├── search-service/
-│       ├── analytics-service/
-│       ├── admin-service/
-│       └── audit-service/
+├── ARCHITECTURE.md                # This file
+├── README.md                      # Project overview and quick start
+├── AGENTS.md                      # Fork, tenant and deploy rules for agents
+├── docker-compose.yml             # Core services and frontends
+├── docker-compose.infra.yml       # Postgres, Redis, LocalStack, MeiliSearch, observability
+├── docker-compose.procs.yml       # legacy-billing + billing-service parity stack
+├── docker-compose.insurance.yml   # Oracle Commission Pay fixture
+├── Makefile                       # Build, test, deploy and harness targets (make help)
+├── .github/workflows/             # ci, docker-build, cd-tenant, mirror-demo, security-scan,
+│                                  # dast-scan, equivalence-gate, deps-remediation,
+│                                  # procs-parity, sast-auto-remediate
 ├── services/
-│   ├── api-gateway/                   # Go / Chi
-│   ├── auth-service/                  # Java / Spring Boot
-│   ├── file-service/                  # Rust / Actix-Web
-│   ├── document-service/              # Python / FastAPI
-│   ├── collab-service/                # Node.js / Socket.io
-│   ├── notification-service/          # Kotlin / Ktor
-│   ├── search-service/                # Python / Flask
-│   ├── analytics-service/             # Scala / Akka HTTP
-│   ├── admin-service/                 # Ruby / Rails
-│   └── audit-service/                 # C# / ASP.NET
+│   ├── api-gateway/               # Go / Chi
+│   ├── auth-service/              # Java 17 / Spring Boot 3.2
+│   ├── file-service/              # Rust / Actix-Web 4
+│   ├── document-service/          # Python / FastAPI
+│   ├── collab-service/            # Node.js / Express + Socket.io + Yjs
+│   ├── notification-service/      # Kotlin / Ktor
+│   ├── search-service/            # Python / Flask
+│   ├── analytics-service/         # Scala 3 / Akka HTTP
+│   ├── admin-service/             # Ruby / Rails 7.1
+│   ├── audit-service/             # C# / ASP.NET 8
+│   ├── report-service/            # Java 8 / Spring Boot 2.5 (legacy)
+│   ├── legacy-billing/            # Flask + PostgreSQL stored procedures (fixture)
+│   ├── billing-service/           # FastAPI extraction target (fixture)
+│   ├── legacy-portal/             # Java 11 / Spring Boot 2.7 monolith (fixture)
+│   └── industry-solutions/
+│       └── insurance/             # Oracle PL/SQL Commission Pay (fixture)
 ├── frontend/
-│   ├── web-app/                       # React / Next.js
-│   └── admin-dashboard/               # Angular 17
-├── shared/
-│   ├── proto/                         # Protobuf/gRPC service definitions
-│   ├── openapi/                       # OpenAPI specs per service
-│   └── events/                        # Event schema definitions (JSON Schema)
-├── observability/
-│   ├── grafana/
-│   │   └── dashboards/               # Custom Grafana dashboards
-│   ├── prometheus/
-│   │   └── rules/                    # PrometheusRule alert definitions
-│   ├── jaeger/                        # Jaeger deployment config
-│   └── fluentd/                       # Log shipping config
-├── security/
-│   ├── opa-policies/                  # OPA/Gatekeeper policies
-│   ├── scanning/                      # SAST/DAST config files
-│   └── sbom/                          # SBOM generation scripts
-├── etl/
-│   ├── airflow/
-│   │   └── dags/                      # Airflow DAG definitions
-│   └── spark-jobs/                    # Scala Spark processing jobs
-├── scripts/
-│   ├── setup-local.sh                 # Local dev environment setup
-│   ├── deploy-dev.sh                  # Deploy all services to dev
-│   ├── teardown-dev.sh                # Tear down dev environment
-│   └── seed-data.sh                   # Seed development data
-└── docs/
-    ├── api/                           # API documentation
-    ├── runbooks/                      # SRE runbooks
-    └── adr/                           # Architecture Decision Records
+│   ├── client-app/                # React + Vite web app, Capacitor mobile, Electron desktop
+│   └── admin-dashboard/           # Angular 17
+├── clients/
+│   └── windows-desktop/           # .NET Framework 4.8 WPF client
+├── infrastructure/
+│   ├── terraform/                 # App AWS resources (storage, database, cache, messaging, ...)
+│   ├── helm/                      # Charts for the 11 core services + web-app + admin-dashboard
+│   └── k8s/                       # Namespace, ResourceQuota, LimitRange
+├── platform/terraform/            # VPC, EKS, ECR
+├── demo-platform/                 # Multi-tenant demo control plane (dashboard, runner, reaper)
+├── shared/                        # proto, openapi, events (JSON Schema)
+├── observability/                 # grafana, prometheus, jaeger, otel, logging
+├── security/                      # dast, equivalence, deps harnesses; policies; scanning
+├── procs/                         # Stored-procedure scenarios, transcripts, rules, harness
+├── etl/                           # Legacy cron ETL scripts
+├── scripts/                       # Deploy, tenant, bug-injection, seed and init scripts
+├── testdata/                      # Generated and seed test data
+├── tests/                         # Black-box API flow and contract tests
+└── docs/                          # Architecture diagrams, runbooks, multi-tenant plan, labs, BDD
 ```
