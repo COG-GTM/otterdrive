@@ -176,7 +176,7 @@ These are durable "before-state" (and one "after-state") applications for migrat
 | `services/legacy-portal/` | Java 11, Spring Boot 2.7, Maven; H2 or PostgreSQL | 8095 | Modular monolith with three bounded contexts (announcements, user preferences, feedback), each in its own schema; rehost and decomposition demos. Runs on a VM or via `docker-compose.onprem.yml`, not on EKS. |
 | `services/industry-solutions/insurance/` | Oracle Database Free, PL/SQL | 51521 (host) | Commission Pay: OLTP rules in `COMMISSION_PKG` plus an OLAP star schema fed by a PL/SQL ETL (`make insurance-up`, `insurance-test`). |
 
-Each `make procs-*` and `make insurance-*` target needs `NS=<name>`; the Makefile offsets the host ports per namespace.
+The targets that start, stop, record or replay a stack (`procs-up`, `procs-down`, `procs-record`, `procs-parity`, `insurance-*`) need `NS=<name>`; `procs-list` and `procs-rules-gate` do not.
 
 ## Data Infrastructure
 
