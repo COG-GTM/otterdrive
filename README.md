@@ -149,7 +149,7 @@ GitHub Actions workflows in `.github/workflows/`:
 | `docker-build.yml` | Push to `main` / tags | Build and push Docker images to ECR |
 | `security-scan.yml` | Push / PR | SAST, dependency audit, and container scanning |
 | `cd-tenant.yml` | Push to `main`, `workshop-*`, `demo-*` | Build and deploy a demo tenant (deploys only from upstream `main` or tenant branches; see `AGENTS.md`) |
-| `mirror-demo.yml` | Push to `main` | Rebase the `demo-coggtm` branch onto `main` |
+| `mirror-demo.yml` | Push to `main` | Rebase the `demo-coggtm` branch onto `main`; that push makes `cd-tenant.yml` rebuild and redeploy the fork's `t-coggtm` tenant, docs-only merges included |
 | `dast-scan.yml`, `equivalence-gate.yml`, `deps-remediation.yml`, `sast-auto-remediate.yml` | see each file | Security harness gates (`security/`) |
 | `procs-parity.yml` | see file | Stored-procedure parity for the billing extraction |
 
