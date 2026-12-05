@@ -140,7 +140,7 @@ file-service's `/internal/storage-usage` is not routed by the gateway; only admi
 - **Language**: TypeScript
 - **Framework**: Angular 17
 - **Port**: 4200
-- **Purpose**: Admin-facing dashboard. Pages: dashboard, users and user detail, quotas, features, announcements, analytics, audit, health, incidents. Login is a local mock (any email and a non-empty password) that issues a dev token.
+- **Purpose**: Admin-facing dashboard. Pages: dashboard, users and user detail, quotas, features, announcements, analytics, audit, health, incidents. Login is a local mock (any email and a non-empty password) that signs a dev JWT in the browser; the gateway accepts it only when it runs with the local compose default `JWT_SECRET`, so against a deployment with its own secret the admin API calls return 401.
 - **Key Patterns**: Standalone components, Angular Material, Chart.js (ng2-charts), RxJS, Karma/Jasmine tests
 
 ### 14. Windows Desktop Client (`clients/windows-desktop/`)
