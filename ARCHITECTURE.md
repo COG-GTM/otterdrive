@@ -162,7 +162,7 @@ The admin dashboard shows real users, documents and storage. admin-service copie
 | `/internal/storage-usage` | `services/file-service/src/handlers.rs`, `metadata.rs` | Sums `size_bytes` per `owner_id` from the DynamoDB file metadata table and returns `{"users": [{owner_id, used_bytes}]}`. |
 | `MetricsAggregator` | `services/admin-service/app/services/metrics_aggregator.rb` | Builds the summary: users, storage, documents (counts non-deleted rows in document-service's `documents` table, templates separately), features, announcements, audit. |
 
-Both syncs run on `GET /api/v1/admin/users` and, for admin roles only, on `GET /api/v1/admin/metrics/summary`.
+Both syncs run only for admin callers: `GET /api/v1/admin/users` rejects non-admins with 403 before syncing, and `GET /api/v1/admin/metrics/summary` returns the summary to them without syncing.
 
 ## Modernization fixtures
 
