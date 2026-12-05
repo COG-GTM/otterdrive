@@ -323,9 +323,8 @@ and `ETL_UPGRADE_GUIDE.md`. `analytics-service` now persists events + a daily ag
 **durable PostgreSQL store** via Slick/Flyway (`analytics_events`, `analytics_daily_metrics`) and also
 has the S3 **data lake** bucket wired (`s3_data_lake_bucket`) — see `services/analytics-service/README.md`.
 
-**Gap / what a demo needs.** `README.md` advertises `etl/airflow/` (DAGs) and `etl/spark/` (Scala
-Spark jobs), but **neither directory exists** — ETL is cron-driven Python only. Either build out
-Airflow/Spark or correct the README. Good candidate for a **"legacy cron → orchestrated data
+**Gap / what a demo needs.** There is no `etl/airflow/` or `etl/spark/` — ETL is cron-driven
+Python only (README and ARCHITECTURE.md now say so). Building out Airflow/Spark is the open gap. Good candidate for a **"legacy cron → orchestrated data
 pipeline"** modernization demo. The durable analytics store is also the **"before"** for an
 **S3 + Apache Iceberg lakehouse** (Glue/Athena) re-architecture, with an old-vs-new reconciliation
 check as continuous validation (baseline: `PostgresMetricsRepositorySpec`).
@@ -336,9 +335,8 @@ check as continuous validation (baseline: `PostgresMetricsRepositorySpec`).
 `docs/CI_STRATEGY.md`, `docs/EVENT_DRIVEN_SECURITY.md`, `docs/api-route-matrix.md`,
 `docs/flows.md`, lab guides in `docs/labs/`.
 
-**Gap / what a demo needs.** No ADRs (`docs/adr/`). Some docs drift from reality (README claims
-shared-services EKS + Airflow/Spark; actual is standalone `platform/terraform` + cron ETL — see
-§3, §13). Add ADRs and reconcile README drift.
+**Gap / what a demo needs.** No ADRs (`docs/adr/`). README and ARCHITECTURE.md now describe the
+standalone `platform/terraform` cluster and the cron ETL (see §3, §13). Add ADRs.
 
 ---
 
