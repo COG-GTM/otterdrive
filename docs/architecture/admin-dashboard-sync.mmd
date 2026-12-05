@@ -11,7 +11,7 @@ sequenceDiagram
 
     UI->>GW: GET /api/v1/admin/metrics/summary (or /admin/users)
     GW->>AS: proxy
-    Note over AS: metrics/summary runs the syncs only for admin roles,<br/>users#index runs them on every call
+    Note over AS: metrics/summary runs the syncs only for admin roles,<br/>GET /admin/users runs them on every call
     AS->>PG: UserDirectorySync: refresh profile fields, insert new users<br/>from users into admin_users, create missing storage_quotas
     AS->>FS: StorageUsageSync: GET /internal/storage-usage (3s timeout)
     FS->>DDB: sum size_bytes per owner_id
