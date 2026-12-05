@@ -141,8 +141,8 @@ Deploying tenant `<ID>` (namespace `otterdrive-<ID>`) creates, **per tenant**:
 Frontends ride the **shared** ingress-nginx NLB (never one LoadBalancer per tenant). With a
 DNS zone, prefer host-based routing: `deploy-tenant.sh <ID> --host-suffix <domain>` →
 `t-<ID>.<domain>` (web) and `api-t-<ID>.<domain>` (api). Without wildcard DNS it falls back
-to path routing on the shared NLB (`/<ID>/` and `/<ID>/api/...`). Note the Next.js SPA emits
-absolute `/_next/...` asset paths, so a sub-path only fully renders in a browser when that
+to path routing on the shared NLB (`/<ID>/` and `/<ID>/api/...`). Note the Vite SPA emits
+absolute `/assets/...` asset paths, so a sub-path only fully renders in a browser when that
 tenant is served at the ingress **root** (fine when it's the only tenant); multi-tenant
 browser use wants host-based routing.
 

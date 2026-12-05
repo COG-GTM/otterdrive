@@ -21,7 +21,7 @@ make infra-up
 make up
 
 # Open the app
-open http://localhost:3000        # Web App (React / Next.js)
+open http://localhost:3000        # Web App (React / Vite)
 open http://localhost:4200        # Admin Dashboard (Angular)
 ```
 
