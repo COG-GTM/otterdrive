@@ -11,12 +11,15 @@ sequenceDiagram
 
     UI->>GW: GET /api/v1/admin/metrics/summary (or /admin/users)
     GW->>AS: proxy
-    Note over AS: syncs run only for admin roles: /admin/users returns 403<br/>to others first, metrics/summary skips the syncs for them
-    AS->>PG: UserDirectorySync: refresh profile fields, insert new users<br/>from users into admin_users, create missing storage_quotas
-    AS->>FS: StorageUsageSync: GET /internal/storage-usage (3s timeout)
-    FS->>DDB: sum size_bytes per owner_id
-    FS-->>AS: {"users": [{owner_id, used_bytes}]}
-    AS->>PG: set storage_quotas.used_bytes (users not listed drop to 0)
+    alt caller has an admin role
+        AS->>PG: UserDirectorySync: refresh profile fields, insert new users<br/>from users into admin_users, create missing storage_quotas
+        AS->>FS: StorageUsageSync: GET /internal/storage-usage (3s timeout)
+        FS->>DDB: sum size_bytes per owner_id
+        FS-->>AS: {"users": [{owner_id, used_bytes}]}
+        AS->>PG: set storage_quotas.used_bytes (users not listed drop to 0)
+    else not an admin
+        Note over AS: /admin/users returns 403 here,<br/>metrics/summary continues without syncing
+    end
     alt GET /admin/metrics/summary
         AS->>PG: MetricsAggregator: users, storage, documents, features, announcements, audit
         AS-->>UI: summary JSON (users.total, documents.total, storage.total_used_bytes)
