@@ -17,5 +17,11 @@ sequenceDiagram
     FS->>DDB: sum size_bytes per owner_id
     FS-->>AS: {"users": [{owner_id, used_bytes}]}
     AS->>PG: set storage_quotas.used_bytes (users not listed drop to 0)
-    AS->>PG: MetricsAggregator: users, storage, documents, features, announcements, audit
-    AS-->>UI: summary JSON (totalUsers, activeDocuments, storageUsed)
+    alt GET /admin/metrics/summary
+        AS->>PG: MetricsAggregator: users, storage, documents, features, announcements, audit
+        AS-->>UI: summary JSON (users.total, documents.total, storage.total_used_bytes)
+        Note over UI: AdminApiService maps these to totalUsers, activeDocuments, storageUsed
+    else GET /admin/users
+        AS->>PG: page of admin_users with storage_quota
+        AS-->>UI: paginated users JSON
+    end
