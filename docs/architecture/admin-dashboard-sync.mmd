@@ -1,0 +1,35 @@
+%% Source for admin-dashboard-sync.svg / admin-dashboard-sync.png.
+%% Re-render: mmdc -i admin-dashboard-sync.mmd -o admin-dashboard-sync.svg  (and -o admin-dashboard-sync.png -s 2)
+sequenceDiagram
+    autonumber
+    participant UI as admin-dashboard (Angular)
+    participant GW as api-gateway
+    participant AS as admin-service (Rails)
+    participant PG as PostgreSQL (shared DB)
+    participant FS as file-service (Rust)
+    participant DDB as DynamoDB file metadata
+
+    UI->>GW: GET /api/v1/admin/metrics/summary (or /admin/users)
+    GW->>AS: proxy
+    alt caller has an admin role
+        AS->>PG: UserDirectorySync: refresh profile fields, insert new users<br/>from users into admin_users, create missing storage_quotas
+        AS->>FS: StorageUsageSync: GET /internal/storage-usage (3s timeout)
+        FS->>DDB: sum size_bytes per owner_id
+        FS-->>AS: {"users": [{owner_id, used_bytes}]}
+        AS->>PG: set storage_quotas.used_bytes (users not listed drop to 0)
+        alt GET /admin/metrics/summary
+            AS->>PG: MetricsAggregator: users, storage, documents, features, announcements, audit
+            AS-->>UI: summary JSON (users.total, documents.total, storage.total_used_bytes)
+            Note over UI: AdminApiService maps these to totalUsers, activeDocuments, storageUsed
+        else GET /admin/users
+            AS->>PG: page of admin_users with storage_quota
+            AS-->>UI: paginated users JSON
+        end
+    else not an admin
+        alt GET /admin/metrics/summary
+            AS->>PG: MetricsAggregator (no sync)
+            AS-->>UI: summary JSON
+        else GET /admin/users
+            AS-->>UI: 403 Forbidden
+        end
+    end
