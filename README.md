@@ -60,12 +60,14 @@ make down
 
 These legacy "before-state" apps (and one extraction target) back migration demos. They are not behind the API gateway and run from their own compose files; see [ARCHITECTURE.md](ARCHITECTURE.md#modernization-fixtures).
 
-| Component | Stack | Port | Start with |
+| Component | Stack | Default port | Start with |
 |-----------|-------|------|-----------|
 | Legacy Billing | Python Flask + PostgreSQL stored procedures | 8096 | `make procs-up NS=dev` |
 | Billing Service | Python FastAPI (extraction target) | 8097 | `make procs-up NS=dev` |
 | Legacy Portal | Java 11 / Spring Boot 2.7 monolith | 8095 | `services/legacy-portal/scripts/run-onprem.sh` |
 | Insurance Commission Pay | Oracle Database Free, PL/SQL | 51521 | `make insurance-up NS=dev` |
+
+Default ports are the compose-file defaults. The `make procs-*` / `insurance-*` targets shift them by a per-namespace offset; with `NS=dev` they are 8109 (legacy-billing), 12109 (billing-service) and 51534 (Oracle).
 
 > **Note:** The Report Service intentionally uses outdated dependencies (Java 8, Spring Boot 2.5, JUnit 4, javax.\*) and is a candidate for a framework-upgrade exercise. See `services/report-service/pom.xml` for details.
 

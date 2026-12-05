@@ -166,7 +166,9 @@ Both syncs run on `GET /api/v1/admin/users` and, for admin roles only, on `GET /
 
 ## Modernization fixtures
 
-These are durable "before-state" (and one "after-state") applications for migration demos. They are not behind the API gateway, have no Helm charts, and run from their own compose files with ports bound to `127.0.0.1`.
+These are durable "before-state" (and one "after-state") applications for migration demos. They are not behind the API gateway, have no Helm charts, and run from their own compose files. `docker-compose.procs.yml` and `docker-compose.insurance.yml` bind to `127.0.0.1`; `services/legacy-portal/docker-compose.onprem.yml` publishes 8095 on all interfaces.
+
+Ports below are the compose defaults. The Make targets offset them per namespace (`crc32(NS) % 1000`), so with `NS=dev` legacy-billing is on 8109, billing-service on 12109 and Oracle on 51534; billing-service starts at 12096 + offset under Make rather than 8097.
 
 | Component | Stack | Port | Purpose |
 |-----------|-------|------|---------|
@@ -174,7 +176,7 @@ These are durable "before-state" (and one "after-state") applications for migrat
 | `services/billing-service/` | Python FastAPI, separate PostgreSQL 16 `billing_svc` schema | 8097 | Extraction target for the plans module; parity is checked against recordings in `procs/`. |
 | `procs/` | Python harness | — | Scenarios, immutable transcripts and the approved rules ledger for the stored-procedure extraction loop (`make procs-up`, `procs-record`, `procs-rules-gate`, `procs-parity`; workflow `procs-parity.yml`). |
 | `services/legacy-portal/` | Java 11, Spring Boot 2.7, Maven; H2 or PostgreSQL | 8095 | Modular monolith with three bounded contexts (announcements, user preferences, feedback), each in its own schema; rehost and decomposition demos. Runs on a VM or via `docker-compose.onprem.yml`, not on EKS. |
-| `services/industry-solutions/insurance/` | Oracle Database Free, PL/SQL | 51521 (host) | Commission Pay: OLTP rules in `COMMISSION_PKG` plus an OLAP star schema fed by a PL/SQL ETL (`make insurance-up`, `insurance-test`). |
+| `services/industry-solutions/insurance/` | Oracle Database Free, PL/SQL | 51521 | Commission Pay: OLTP rules in `COMMISSION_PKG` plus an OLAP star schema fed by a PL/SQL ETL (`make insurance-up`, `insurance-test`). |
 
 The targets that start, stop, record or replay a stack (`procs-up`, `procs-down`, `procs-record`, `procs-parity`, `insurance-*`) need `NS=<name>`; `procs-list` and `procs-rules-gate` do not.
 

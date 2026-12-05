@@ -52,7 +52,7 @@ flowchart TB
     analytics --> s3
     adminsvc -. "StorageUsageSync<br/>GET /internal/storage-usage" .-> file
 
-    subgraph FIX["Modernization fixtures (own compose files, not behind the gateway)"]
+    subgraph FIX["Modernization fixtures (own compose files, not behind the gateway; compose default ports, Make offsets them per NS)"]
       direction LR
       lb["legacy-billing :8096<br/>Flask + PostgreSQL procs"]
       bs["billing-service :8097<br/>FastAPI extraction target"]
