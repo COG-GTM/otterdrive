@@ -99,7 +99,7 @@ file-service's `/internal/storage-usage` is not routed by the gateway; only admi
 ### 8. Analytics Service (`services/analytics-service/`)
 - **Language**: Scala 3.4
 - **Framework**: Akka HTTP
-- **Database**: PostgreSQL (durable metrics store, Slick/Flyway) with an in-memory fallback when the database is unreachable; an S3 data-lake bucket is configured. See `services/analytics-service/README.md`.
+- **Database**: PostgreSQL (durable metrics store, Slick/Flyway) chosen at startup, with an in-memory store used instead if the database is unreachable when the service boots; an S3 data-lake bucket is configured. See `services/analytics-service/README.md`.
 - **Purpose**: Usage analytics collection (clickstream, API usage), daily aggregate rollups and the dashboard data API. Consumes events from SQS when it is reachable.
 - **Port**: 8088
 - **Key Patterns**: Akka HTTP routes, repository abstraction (PostgreSQL or in-memory), non-fatal SQS consumer
