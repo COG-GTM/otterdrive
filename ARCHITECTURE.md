@@ -291,7 +291,7 @@ There is no Airflow or Spark code in the repo yet; `etl/ETL_UPGRADE_GUIDE.md` de
 - Single RDS instance (database per tenant) instead of per-service database servers
 - DynamoDB on-demand billing
 - Spot node group; idle tenants scale to zero and expired tenants are reaped (`demo-platform/reaper/`)
-- `scripts/teardown-dev.sh` and `scripts/teardown-cluster.sh` remove resources when not in use
+- `scripts/teardown-cluster.sh` removes the cluster when not in use, draining load balancers first so none are left billing (see `AGENTS.md`)
 
 ## Monorepo Structure
 

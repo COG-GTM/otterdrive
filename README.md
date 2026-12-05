@@ -104,7 +104,7 @@ The EKS cluster, VPC and ECR repositories are in `platform/terraform/`; the mult
 ### Kubernetes
 - Helm charts per service in `infrastructure/helm/`
 - Base namespace resources (ResourceQuota, LimitRange) in `infrastructure/k8s/`
-- Deploys to the EKS cluster `otterdrive-dev`, defined in `platform/terraform/` (VPC, EKS, ECR) and brought up or down with `scripts/spinup-dev.sh` / `scripts/teardown-dev.sh`; `make tf-apply` covers only the app resources in `infrastructure/terraform/`
+- Deploys to the EKS cluster `otterdrive-dev`, defined in `platform/terraform/` (VPC, EKS, ECR) and brought up with `scripts/spinup-dev.sh` and removed with `scripts/teardown-cluster.sh`, which drains the ingress load balancer before destroying EKS (`scripts/teardown-dev.sh` does not); `make tf-apply` covers only the app resources in `infrastructure/terraform/`
 
 ### Deploy to AWS
 
