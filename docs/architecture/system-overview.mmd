@@ -1,7 +1,8 @@
 %% Source for system-overview.svg / system-overview.png.
 %% Re-render: mmdc -i system-overview.mmd -o system-overview.svg  (and -o system-overview.png -s 2)
 flowchart TB
-    users([Users: browser, Android/iOS, Electron, Windows desktop])
+    users([Users: browser, Android/iOS, Electron])
+    win([Windows desktop client<br/>clients/windows-desktop])
     admins([Admins: browser])
 
     subgraph FE["Frontends (frontend/)"]
@@ -14,6 +15,7 @@ flowchart TB
     web -->|"/api/v1/*"| gw
     web -->|"WebSocket (Yjs)"| collab
     admin -->|"/api/v1/*"| gw
+    win -->|"REST via HttpClient"| gw
 
     gw["api-gateway :8080<br/>Go / Chi<br/>JWT, rate limit, CORS, circuit breaker"]
 
