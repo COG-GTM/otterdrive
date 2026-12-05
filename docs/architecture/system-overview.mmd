@@ -51,7 +51,6 @@ flowchart TB
     audit --> ddb & s3
     notif --> sqs & ddb
     search --> meili
-    analytics --> s3
     adminsvc -. "StorageUsageSync<br/>GET /internal/storage-usage" .-> file
 
     subgraph FIX["Modernization fixtures (own compose files, not behind the gateway; compose default ports, Make offsets them per NS)"]

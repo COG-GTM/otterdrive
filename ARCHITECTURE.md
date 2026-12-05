@@ -99,10 +99,10 @@ file-service's `/internal/storage-usage` is not routed by the gateway; only admi
 ### 8. Analytics Service (`services/analytics-service/`)
 - **Language**: Scala 3.4
 - **Framework**: Akka HTTP
-- **Database**: S3 (data lake), Spark (processing)
-- **Purpose**: Usage analytics collection (clickstream, API usage), aggregation pipelines, dashboard data API. Processes raw events from SQS into aggregated metrics stored in S3/Parquet.
+- **Database**: PostgreSQL (durable metrics store, Slick/Flyway) with an in-memory fallback when the database is unreachable; an S3 data-lake bucket is configured. See `services/analytics-service/README.md`.
+- **Purpose**: Usage analytics collection (clickstream, API usage), daily aggregate rollups and the dashboard data API. Consumes events from SQS when it is reachable.
 - **Port**: 8088
-- **Key Patterns**: Akka Streams, Spark batch jobs, Parquet columnar storage, circe JSON, cats-effect
+- **Key Patterns**: Akka HTTP routes, repository abstraction (PostgreSQL or in-memory), non-fatal SQS consumer
 
 ### 9. Admin Service (`services/admin-service/`)
 - **Language**: Ruby 3.3
